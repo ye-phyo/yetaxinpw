@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#14161B">
+    <meta name="color-scheme" content="light dark">
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="icon" type="image/png" href="icon.png">
+
+    <title>Naypyitaw Taxi Estimator</title>
+
+    <link rel="preconnect" href="https://unpkg.com" crossorigin>
+    <link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Padauk:wght@400;700&display=swap">
+    <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script defer src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+    <script defer src="locations.js"></script>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <!-- Brand -->
+    <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+            <div class="brand-name" id="brandName">Ko Ye Taxi</div>
+            <div class="brand-tel num" id="brandTel">09 426 493 419</div>
+        </div>
+    </div>
+
+    <!-- Map controls -->
+    <div class="fab-stack">
+        <button class="fab live-only" id="recenterBtn" onclick="recenter()" aria-label="Follow my position" hidden><i class="fas fa-crosshairs"></i></button>
+        <a id="floatingCallBtn" href="tel:09426493419" class="fab call" aria-label="Call driver"><i class="fas fa-phone-alt"></i></a>
+        <button class="fab opt" onclick="openHistory()" aria-label="Trip history"><i class="fas fa-history"></i></button>
+        <button class="fab opt" onclick="openSettings()" aria-label="Settings and offline map"><i class="fas fa-sliders-h"></i></button>
+    </div>
+
+    <!-- LIVE METER -->
+    <div id="livePanel" class="live-panel" role="region" aria-label="Live meter">
+        <div class="lp-head">
+            <div class="live-badge"><i class="fas fa-circle"></i> <span id="lBadgeText">Meter running</span></div>
+            <span class="lp-since" id="lSince"></span>
+            <button class="lp-collapse" onclick="toggleLiveCompact()" aria-label="Shrink or expand the meter"><i class="fas fa-chevron-up" id="lChev"></i></button>
+        </div>
+
+        <div class="live-full">
+            <div class="live-fare" id="lFare">0 Ks</div>
+            <div class="lp-chips" id="lChips"></div>
+            <div class="live-grid">
+                <div class="live-stat"><div class="live-stat-label">အကွာအဝေး</div><div class="live-stat-val" id="lDist">0.00 km</div></div>
+                <div class="live-stat"><div class="live-stat-label">ကြာချိန်</div><div class="live-stat-val" id="lTime">00:00</div></div>
+                <div class="live-stat"><div class="live-stat-label">အမြန်နှုန်း</div><div class="live-stat-val" id="lSpeed">0 km/h</div></div>
+                <div class="live-stat"><div class="live-stat-label">ပျမ်းမျှ</div><div class="live-stat-val" id="lAvg">–</div></div>
+            </div>
+            <div class="lp-dest" id="lDest" hidden><i class="fas fa-flag-checkered"></i> သွားမည့်နေရာသို့ <b id="lDestKm">–</b></div>
+
+            <div class="gps-row">
+                <div class="sig" id="gpsSig"><i></i><i></i><i></i><i></i></div>
+                <span class="gps-status" id="gpsStatus">GPS ရှာဖွေနေသည်…</span>
+                <button class="gps-retry" id="gpsRetry" onclick="retryGps()" hidden>ပြန်စမ်းမည်</button>
+            </div>
+            <div class="gps-hint" id="gpsHint" hidden></div>
+
+            <div class="lp-actions">
+                <button class="btn btn-dark" id="btnPause" onclick="togglePause()"><i class="fas fa-pause"></i> ခဏရပ်</button>
+                <button class="btn btn-light" onclick="stopLiveMeter()"><i class="fas fa-flag-checkered"></i> ခရီးစဉ်ရပ်မည်</button>
+            </div>
+        </div>
+
+        <div class="live-compact">
+            <div class="lc-fare" id="cFare">0 Ks</div>
+            <div class="lc-meta"><b id="cDist">0.00 km</b><span id="cTime">00:00</span></div>
+            <button class="lc-btn" id="btnPauseC" onclick="togglePause()" aria-label="Pause or resume"><i class="fas fa-pause"></i></button>
+            <button class="lc-btn stop" onclick="stopLiveMeter()" aria-label="End trip"><i class="fas fa-stop"></i></button>
+        </div>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="alert-box" id="alertBox" role="status" aria-live="polite"></div>
+
+    <!-- Bottom sheet -->
+    <div class="controls-card" id="controlsCard">
+        <div class="route-box">
+            <div class="rail"><span class="a"></span><span class="l"></span><span class="b"></span></div>
+            <div class="fields">
+                <div class="input-wrapper">
+                    <input type="text" id="startInput" class="search-input" placeholder="စတင်မည့်နေရာ" aria-label="Pickup point" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+                    <button id="inlineGpsBtn" class="icon-btn" onclick="getOneTimeGPS()" aria-label="Use my current location"><i class="fas fa-crosshairs"></i></button>
+                </div>
+                <div class="input-wrapper">
+                    <input type="text" id="endInput" class="search-input" placeholder="သွားမည့်နေရာ" aria-label="Destination" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+                    <button id="endClear" class="icon-btn" onclick="clearEnd()" aria-label="Clear destination" hidden><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+            <button class="swap-btn" onclick="swapPlaces()" aria-label="Swap pickup and destination"><i class="fas fa-exchange-alt" style="transform: rotate(90deg);"></i></button>
+            <div id="startSuggestions" class="suggestions-list" role="listbox"></div>
+            <div id="endSuggestions" class="suggestions-list" role="listbox"></div>
+        </div>
+
+        <div class="chips" id="recentChips" hidden></div>
+
+        <div class="preview empty" id="farePreview" aria-live="polite">
+            <div class="pv-empty">ကားခတွက်ချက်ရန် စတင်မည့်နေရာနှင့် သွားမည့်နေရာကို ရွေးချယ်ပါ။</div>
+            <div class="pv-skel"><div class="skel"></div><div class="skel"></div></div>
+            <div class="pv-body">
+                <div>
+                    <div class="pv-fare" id="pvFare">0 Ks</div>
+                    <div class="pv-tags" id="pvTags"></div>
+                </div>
+                <div class="pv-meta"><b id="pvDist" class="num">0 km</b><span id="pvTime" class="num">0 min</span></div>
+            </div>
+        </div>
+
+        <div class="actions">
+            <button class="btn btn-primary" onclick="calculateFare()">ကားခအသေးစိတ်</button>
+            <button class="btn btn-soft btn-meter" onclick="startLiveMeter()"><i class="fas fa-circle"></i> မီတာဖွင့်မည်</button>
+            <button class="btn btn-icon" onclick="openGoogleMaps()" aria-label="Open route in Google Maps"><i class="fas fa-directions"></i></button>
+        </div>
+    </div>
+
+    <!-- === RECEIPT === -->
+    <div class="modal" id="receiptModal">
+        <div class="sheet">
+            <div id="captureReceipt" class="ticket">
+                <div class="t-head">
+                    <span class="t-brand"><i></i> <span id="rBrandName">Ko Ye Taxi</span></span>
+                    <span class="t-title" id="receiptTitle">ခန့်မှန်းကားခ</span>
+                </div>
+                <div class="t-date" id="rDate"></div>
+                <div class="t-fare">
+                    <div class="t-label">စုစုပေါင်းကျသင့်ငွေ</div>
+                    <div class="t-total" id="rTotal">0</div>
+                </div>
+                <div class="t-stats">
+                    <div><div class="t-label">အကွာအဝေး</div><div class="t-val" id="rDist">0 km</div></div>
+                    <div><div class="t-label">ကြာချိန်</div><div class="t-val" id="rTime">0 min</div></div>
+                </div>
+                <div class="t-route">
+                    <div class="t-rail"><i></i><b></b><u></u></div>
+                    <div class="t-places">
+                        <div><div class="t-label">မှ</div><div class="t-place" id="rStart">-</div></div>
+                        <div><div class="t-label">သို့</div><div class="t-place" id="rEnd">-</div></div>
+                    </div>
+                </div>
+                <div class="t-lines">
+                    <div class="t-row"><span>အခြေခံကားခ</span><span id="rBase">-</span></div>
+                    <div class="t-row"><span>ကီလိုမီတာခ</span><span id="rKmPrice">-</span></div>
+                    <div class="t-row"><span>ညကြေး</span><span id="rNightFee">-</span></div>
+                    <div class="t-row" id="rWaitRow" hidden><span id="rWaitLabel">စောင့်ဆိုင်းခ</span><span id="rWaitFee">-</span></div>
+                    <div class="t-row" id="rMinRow" hidden><span>အနည်းဆုံးကားခ</span><span id="rMinFare">-</span></div>
+                    <div class="t-row" id="rExtraRow" hidden><span>အပိုကြေး / ဂိတ်ကြေး</span><span id="rExtraFee">0</span></div>
+                </div>
+                <div class="t-foot">
+                    <div>စီးနင်းအားပေးမှုအတွက် ကျေးဇူးတင်ပါသည်</div>
+                    <div class="t-tel num" id="rFootTel">09426493419</div>
+                </div>
+            </div>
+            <div class="extra-bar">
+                <input type="number" inputmode="numeric" id="extraInput" placeholder="အပိုကြေး / ဂိတ်ကြေး (ကျပ်)" min="0" oninput="updateExtra()">
+                <button type="button" class="extra-chip" onclick="addExtra(500)">+500</button>
+                <button type="button" class="extra-chip" onclick="addExtra(1000)">+1000</button>
+                <button type="button" class="extra-chip" onclick="addExtra(0)" aria-label="Clear extra"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="btn-row" style="margin-top:0;">
+                <a id="receiptCallBtn" href="#" class="btn btn-ok"><i class="fas fa-phone-alt"></i> ဖုန်းခေါ်မည်</a>
+                <button class="btn btn-soft" id="btnShareReceipt" onclick="shareReceipt()"><i class="fas fa-share-alt"></i> မျှဝေမည်</button>
+            </div>
+            <div class="btn-row">
+                <button class="btn btn-soft" id="btnSaveImage" onclick="downloadReceiptImage()"><i class="fas fa-download"></i> ပုံသိမ်းမည်</button>
+                <button class="btn btn-primary" onclick="saveToHistory()"><i class="fas fa-save"></i> မှတ်တမ်းသိမ်း</button>
+            </div>
+            <button class="link-close" onclick="closeModal('receiptModal')">ပိတ်မည်</button>
+        </div>
+    </div>
+
+    <!-- === SETTINGS === -->
+    <div class="modal" id="settingsModal">
+        <div class="sheet">
+            <h3 class="sheet-title">Settings</h3>
+
+            <div class="group">
+                <div class="group-title">Driver</div>
+                <div class="field"><label for="driverName">Taxi / Brand name</label>
+                    <input type="text" id="driverName" placeholder="Ko Ye Taxi"></div>
+                <div class="field"><label for="driverPhone">Phone number</label>
+                    <input type="tel" inputmode="tel" id="driverPhone" placeholder="09xxxxxxxxx"></div>
+            </div>
+
+            <div class="group">
+                <div class="group-title">Fares</div>
+                <div class="two-col">
+                    <div class="field"><label for="baseFare">Base fare (Ks)</label><input type="number" inputmode="numeric" id="baseFare" min="0"></div>
+                    <div class="field"><label for="kmRate">Per km (Ks)</label><input type="number" inputmode="numeric" id="kmRate" min="0"></div>
+                </div>
+                <div class="field"><label for="minFare">Minimum fare (Ks)</label><input type="number" inputmode="numeric" id="minFare" placeholder="2000" min="0"></div>
+                <div class="field"><label for="waitRate">Waiting charge per minute (Ks, 0 = off)</label><input type="number" inputmode="numeric" id="waitRate" placeholder="0" min="0"></div>
+            </div>
+
+            <div class="group">
+                <div class="group-title">Night rate</div>
+                <div class="field"><label for="nightExtra">Extra charge (Ks)</label><input type="number" inputmode="numeric" id="nightExtra" min="0"></div>
+                <div class="two-col">
+                    <div class="field"><label for="nightStart">From hour (0–23)</label><input type="number" inputmode="numeric" id="nightStart" min="0" max="23"></div>
+                    <div class="field"><label for="nightEnd">Until hour (0–23)</label><input type="number" inputmode="numeric" id="nightEnd" min="0" max="23"></div>
+                </div>
+            </div>
+
+            <div class="group">
+                <div class="group-title"><i class="fas fa-cloud-download-alt"></i> Offline map</div>
+                <p class="sheet-sub" style="margin:4px 0 0;">အင်တာနက်မရှိဘဲ သုံးရန် နေပြည်တော်ဧရိယာ မြေပုံကို ဒေါင်းလုဒ်လုပ်ပါ။ (Wi-Fi ဖြင့် ချိတ်ဆက်ထားရန် အကြံပြုပါသည်)</p>
+                <button class="btn btn-soft btn-block" style="margin-top:12px;" id="btnDownloadMap" onclick="downloadNaypyitawMap()">Download Naypyitaw map</button>
+                <div id="offlineProgress" class="offline-progress"><div id="offlineBar" class="offline-bar"></div></div>
+                <div id="offlineStatus"></div>
+            </div>
+
+            <div class="group">
+                <div class="group-title">Test</div>
+                <p class="sheet-sub" style="margin:4px 0 0;">Try the live meter with simulated driving, without using GPS. Demo trips are marked on the receipt.</p>
+                <button class="btn btn-soft btn-block" style="margin-top:12px;" onclick="closeModal('settingsModal'); startLiveMeter({ demo: true })">Try meter with simulated GPS</button>
+            </div>
+
+            <div class="sticky-actions">
+                <div class="btn-row" style="margin-top:0;">
+                    <button class="btn btn-soft" onclick="closeModal('settingsModal')">Cancel</button>
+                    <button class="btn btn-primary" onclick="saveSettings()">Save changes</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- === END TRIP CONFIRM === -->
+    <div class="modal" id="stopModal">
+        <div class="sheet">
+            <h3 class="sheet-title">ခရီးစဉ်ကို ရပ်တန့်မလား?</h3>
+            <p class="sheet-sub">ခရီးစဉ်ရပ်ပြီး ဘောင်ချာဖွင့်ရန် ခလုတ်ကို ၁ စက္ကန့်ခန့် ဖိထားပါ။</p>
+            <div class="stop-summary">
+                <div><span>ကားခ</span><b id="sFare">0 Ks</b></div>
+                <div><span>အကွာအဝေး</span><b id="sDist">0 km</b></div>
+                <div><span>ကြာချိန်</span><b id="sTime">00:00</b></div>
+            </div>
+            <div class="btn-row">
+                <button class="btn btn-soft" onclick="closeModal('stopModal')">ဆက်မောင်းမည်</button>
+                <button class="btn btn-primary hold-btn" id="holdEnd" aria-label="Hold to end trip"><span class="hold-fill"></span><span class="hold-label">ဖိထားပြီး ရပ်မည်</span></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- === HISTORY === -->
+    <div class="modal" id="historyModal">
+        <div class="sheet">
+            <h3 class="sheet-title">ခရီးစဉ်မှတ်တမ်း</h3>
+            <div class="h-summary" id="historySummary" hidden>
+                <div><span>ယနေ့ခေါက်ရေ</span><b id="hsTrips">0</b></div>
+                <div><span>အကွာအဝေး</span><b id="hsDist">0 km</b></div>
+                <div><span>ယနေ့ဝင်ငွေ</span><b class="h-earn" id="hsEarn">0 Ks</b></div>
+            </div>
+            <div id="historyList"></div>
+            <div class="btn-row">
+                <button class="btn btn-soft" style="color:var(--bad);" onclick="clearHistory()"><i class="fas fa-trash-alt"></i> အားလုံးဖျက်မည်</button>
+                <button class="btn btn-primary" onclick="closeModal('historyModal')">ပြီးပါပြီ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- === ACTIVATION CODE MODAL === -->
+    <div class="modal setup-modal activation-modal" id="activationModal" role="dialog" aria-modal="true" aria-labelledby="actTitle">
+        <div class="sheet setup-sheet">
+            <div class="setup-head">
+                <div class="setup-logo"></div>
+                <h3 class="sheet-title" id="actTitle">App အသုံးပြုခွင့် ဖွင့်ရန်</h3>
+                <p class="sheet-sub" style="margin-bottom:0;">သင့်ဖုန်းနံပါတ်နှင့် Admin ထံမှရရှိသော Activation Code ကို ထည့်သွင်းပြီး ဖွင့်လှစ်ပါ။</p>
+            </div>
+
+            <div class="field"><label for="actPhone">သင့်ဖုန်းနံပါတ်</label>
+                <input type="tel" inputmode="tel" id="actPhone" placeholder="09xxxxxxxxx" autocomplete="tel"></div>
+            <div class="field"><label for="actCode">Activation Code</label>
+                <input type="text" id="actCode" placeholder="KYT-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase; letter-spacing:1.5px; text-align:center;"></div>
+
+            <button class="btn btn-primary btn-block" style="margin-top:18px;" onclick="activateApp()"><i class="fas fa-key"></i> ဖွင့်လှစ်မည်</button>
+            <a href="tel:09426493419" class="btn btn-soft btn-block" style="margin-top:10px;"><i class="fas fa-phone-alt"></i> Code ဝယ်ယူရန် Admin ဆက်သွယ်မည်</a>
+        </div>
+    </div>
+
+    <!-- === FIRST-TIME SETUP === -->
+    <div class="modal setup-modal" id="setupModal" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+        <div class="sheet setup-sheet">
+            <div class="setup-head">
+                <div class="setup-logo"></div>
+                <h3 class="sheet-title" id="setupTitle">ကြိုဆိုပါတယ်</h3>
+                <p class="sheet-sub" style="margin-bottom:0;">သင့် Taxi အချက်အလက်နှင့် ကားခနှုန်းထားများကို ဖြည့်သွင်းပြီး စတင်အသုံးပြုနိုင်ပါသည်။ (နောက်ပိုင်းတွင် Settings မှ ပြန်ပြင်နိုင်ပါသည်)</p>
+            </div>
+
+            <div class="field"><label for="setupName">Taxi / ယာဉ်မောင်းအမည်</label>
+                <input type="text" id="setupName" placeholder="ဥပမာ - Ko Ye Taxi" autocomplete="off"></div>
+            <div class="field"><label for="setupPhone">ဖုန်းနံပါတ်</label>
+                <input type="tel" inputmode="tel" id="setupPhone" placeholder="09xxxxxxxxx" autocomplete="tel"></div>
+
+            <div class="two-col">
+                <div class="field"><label for="setupBase">အခြေခံကားခ (ကျပ်)</label>
+                    <input type="number" inputmode="numeric" id="setupBase" min="0" value="1500"></div>
+                <div class="field"><label for="setupKm">၁ ကီလိုခ (ကျပ်)</label>
+                    <input type="number" inputmode="numeric" id="setupKm" min="0" value="1400"></div>
+            </div>
+            <div class="field"><label for="setupMin">အနည်းဆုံးကားခ (ကျပ်)</label>
+                <input type="number" inputmode="numeric" id="setupMin" min="0" value="2000"></div>
+
+            <button class="btn btn-primary btn-block" style="margin-top:18px;" onclick="completeSetup()">သိမ်းဆည်းပြီး စတင်မည်</button>
+            <button class="link-close" onclick="skipSetup()">နောက်မှပြင်မည်</button>
+        </div>
+    </div>
+
+    <!-- MAIN APPLICATION LOGIC -->
+    <script src="app.js"></script>
+</body>
+</html>

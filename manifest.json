@@ -1,0 +1,17 @@
+{
+  "name": "Naypyitaw Taxi Estimator",
+  "short_name": "NPT Taxi",
+  "description": "Taxi Fare Estimator and Live Meter for Naypyitaw.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F3F4F6",
+  "theme_color": "#111111",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
